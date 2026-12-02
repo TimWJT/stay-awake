@@ -20,4 +20,10 @@
     <InternalsVisibleTo Include="StayAwake.Tests" />
   </ItemGroup>
 
+  <!-- The public half of the update signing key (tools/make-signing-key.ps1). Without it the app
+       still builds, but refuses to install updates. -->
+  <ItemGroup Condition="Exists('..\..\assets\update-key.pub')">
+    <EmbeddedResource Include="..\..\assets\update-key.pub" LogicalName="update-key.pub" />
+  </ItemGroup>
+
 </Project>

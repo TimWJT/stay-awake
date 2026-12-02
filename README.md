@@ -8,13 +8,15 @@ Use it to let a download, a backup, a render or an AI agent keep working while t
 
 ## Download
 
-Get **`StayAwake.exe`** from the [latest release](https://github.com/TimWJT/stay-awake/releases/latest) and double-click it. No install. Windows 10 or 11.
+Get **`StayAwake-x.y.z-setup.exe`** from the [latest release](https://github.com/TimWJT/stay-awake/releases/latest) and run it. It installs for your user only (no admin) and adds Stay Awake to the Start menu. Windows 10 or 11, 64-bit.
 
-The exe isn't code-signed, so the first time Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+The installer isn't code-signed, so the first time Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+To uninstall: **Settings → Apps → Installed apps → Stay Awake → Uninstall**. It turns itself off and puts your sleep settings back first.
 
 ## How to use it
 
-1. Open `StayAwake.exe`. A grey moon appears by the clock (it may be under the **^** arrow).
+1. Open **Stay Awake** from the Start menu. A grey moon appears by the clock (it may be under the **^** arrow).
 2. Click it and choose **Stay awake for 1 hour**, **for 4 hours** or **until I turn it off**. The icon turns into an amber sun.
 3. Optional: **Lock PC and stay awake** turns it on and locks your PC in one click. The screen goes dark on its own, as it normally does when locked.
 4. When the time is up, it puts your settings back and closes itself. To stop early, click the sun and choose **Turn off (sleep as normal)**.
@@ -47,6 +49,12 @@ Only the power plan you're using is touched. It runs as a normal user and never 
 
 Stay Awake doesn't start with Windows and leaves nothing running when it's off.
 
+## Updates
+
+When you open Stay Awake it checks GitHub for a newer version, at most once a day. If there is one, a notification says so: click it (or **Install update** in the menu) and it downloads the new installer, checks its signature, installs it and reopens. Updates are signed with an ECDSA P-256 key only the developer holds, and the app refuses any installer that doesn't match.
+
+This is the only time Stay Awake uses the internet. It sends nothing about you or your PC. Untick **Check for updates automatically** in the menu to turn it off; **Check for updates now** still works.
+
 ## Limits
 
 - Some work or school PCs lock the power settings. Stay Awake will then say it couldn't change them.
@@ -65,7 +73,13 @@ dotnet test
 dotnet publish src/StayAwake/StayAwake.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 ```
 
-`StayAwake.exe --start 1h|4h|always|<minutes>` opens it already on. Regenerate the icon with `tools/make-icon.ps1`.
+`StayAwake.exe --start 1h|4h|always|<minutes>` opens it already on, and `--quit` closes a running copy. Regenerate the icon with `tools/make-icon.ps1`.
+
+To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), publish as above, then run `iscc /DAppVersion=1.0.0 installer\stay-awake.iss`.
+
+## Releasing
+
+Run `powershell -File tools\release.ps1 1.0.1`. It sets the version, runs the tests, commits, tags and pushes. GitHub Actions then builds the installer, signs it with the `UPDATE_SIGNING_KEY` secret and publishes the release. The public half of that key is `assets/update-key.pub`, made once by `tools/make-signing-key.ps1`. Keep the private half backed up: a new key stops installed copies from updating.
 
 ## Licence
 

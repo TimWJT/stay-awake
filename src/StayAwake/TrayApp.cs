@@ -9,7 +9,7 @@ namespace StayAwake;
 
 sealed class TrayApp : ApplicationContext
 {
-    sealed record Prefs(bool LidClosed = false, Duration Last = Duration.FourHours);
+    sealed record Prefs(bool LidClosed = false, Duration Last = Duration.FourHours, bool AutoUpdate = true, DateTimeOffset? LastCheck = null);
 
     readonly Session session;
     readonly NotifyIcon tray;
@@ -21,6 +21,11 @@ sealed class TrayApp : ApplicationContext
     Prefs prefs;
     SessionState? state;
     Process? watchdog;
+    Version? update;           // a newer release, once a check has found one
+    bool updateBalloon;        // the balloon showing now is about that update
+    bool installing;
+    readonly EventWaitHandle quitEvent = new(false, EventResetMode.AutoReset, Program.QuitEvent);
+    readonly RegisteredWaitHandle quitWait;
 
     public TrayApp(Session session, string? start)
     {
@@ -31,6 +36,12 @@ sealed class TrayApp : ApplicationContext
         BuildMenu();
         tray = new NotifyIcon { ContextMenuStrip = menu, Icon = offIcon, Visible = true };
         tray.MouseUp += (_, e) => { if (e.Button == MouseButtons.Left) ShowMenu(); };
+        tray.BalloonTipClicked += (_, _) => { if (updateBalloon) Try(InstallUpdate); };
+        tray.BalloonTipClosed += (_, _) => updateBalloon = false;
+
+        // The installer and uninstaller ask a running copy to close through this event.
+        var ui = SynchronizationContext.Current!;
+        quitWait = ThreadPool.RegisterWaitForSingleObject(quitEvent, (_, _) => ui.Post(_ => ExitThread(), null), null, -1, false);
 
         timer.Tick += (_, _) => Tick();
         closeTimer.Tick += (_, _) => { closeTimer.Stop(); if (state is null) ExitThread(); };
@@ -42,6 +53,13 @@ sealed class TrayApp : ApplicationContext
             if (session.Restore()) Say("Stay Awake closed unexpectedly last time. Your old sleep settings are back.");
         });
         Refresh();
+        if (prefs.AutoUpdate && (prefs.LastCheck is not { } last || DateTimeOffset.Now - last > TimeSpan.FromHours(20)))
+        {
+            // A few seconds after opening, so it never gets in the way of turning on.
+            var later = new System.Windows.Forms.Timer { Interval = 5_000 };
+            later.Tick += (_, _) => { later.Dispose(); _ = CheckForUpdate(manual: false); };
+            later.Start();
+        }
         if (start is null)
         {
             // Windows often hides new tray icons under the ^ arrow, so say where it went.
@@ -64,6 +82,10 @@ sealed class TrayApp : ApplicationContext
         Add(state is null ? $"Lock PC and stay awake {Durations.Label(prefs.Last)}" : "Lock PC (already staying awake)", LockPc);
         menu.Items.Add(new ToolStripSeparator());
         Add("Stay awake with the lid closed (never in a bag)", ToggleLid).Checked = prefs.LidClosed;
+        menu.Items.Add(new ToolStripSeparator());
+        if (update is not null) Add($"Install update (version {update})", InstallUpdate).Font = new Font(menu.Font, FontStyle.Bold);
+        Add("Check for updates now", () => _ = CheckForUpdate(manual: true));
+        Add("Check for updates automatically", () => SavePrefs(prefs with { AutoUpdate = !prefs.AutoUpdate })).Checked = prefs.AutoUpdate;
         menu.Items.Add(new ToolStripSeparator());
         Add(state is null ? "Close this app" : "Turn off (sleep as normal)", ExitThread);
     }
@@ -175,7 +197,54 @@ sealed class TrayApp : ApplicationContext
         timer.Enabled = state is not null;
     }
 
-    void Say(string text) => tray.ShowBalloonTip(5000, "Stay Awake", text, ToolTipIcon.None);
+    void Say(string text, bool aboutUpdate = false)
+    {
+        updateBalloon = aboutUpdate;
+        tray.ShowBalloonTip(5000, "Stay Awake", text, ToolTipIcon.None);
+    }
+
+    async Task CheckForUpdate(bool manual)
+    {
+        try
+        {
+            var latest = await Task.Run(Updater.LatestAsync);
+            SavePrefs(prefs with { LastCheck = DateTimeOffset.Now });
+            if (latest is not null && Updater.IsNewer(latest))
+            {
+                update = latest;
+                Say($"Version {latest} is available. Click here to install it.", aboutUpdate: true);
+            }
+            else if (manual) Say($"You have the newest version ({Updater.Current}).");
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        {
+            // Automatic checks stay quiet when offline.
+            if (manual) Say("Couldn't reach GitHub to check for updates. Check your internet connection.");
+        }
+    }
+
+    async void InstallUpdate()
+    {
+        if (update is not { } version || installing) return;
+        installing = true;
+        try
+        {
+            Say($"Downloading version {version}...");
+            var installer = await Task.Run(() => Updater.DownloadAsync(version));
+            TurnOff(null);
+            if (state is not null) return; // settings couldn't be put back; don't close
+            Updater.RunInstaller(installer);
+            ExitThread();
+        }
+        catch (Exception e)
+        {
+            Say("Couldn't install the update: " + e.Message);
+        }
+        finally
+        {
+            installing = false;
+        }
+    }
 
     void Try(Action action)
     {
@@ -206,6 +275,8 @@ sealed class TrayApp : ApplicationContext
         if (state is not null) return; // restore failed, stay open so it can be retried
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionEnding -= OnSessionEnding;
+        quitWait.Unregister(null);
+        quitEvent.Dispose();
         tray.Visible = false;
         tray.Dispose();
         base.ExitThreadCore();

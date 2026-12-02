@@ -1,8 +1,8 @@
 name: release
 
-# Tag a commit to cut a release:
-#   git tag v1.0.0 && git push origin v1.0.0
-# Every push and PR runs the tests; a tag also builds StayAwake.exe and publishes the release.
+# Release with: tools/release.ps1 1.0.1   (bumps the version, tags and pushes)
+# Every push and PR runs the tests; a v* tag also builds the installer, signs it for the in-app
+# updater and publishes the release. A manual run (Actions tab) builds the installer without releasing.
 
 on:
   push:
@@ -17,8 +17,13 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
+      # Third-party actions are pinned to a commit, so a moved tag can't change what runs.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
@@ -28,54 +33,86 @@ jobs:
         run: dotnet test -c Release
         timeout-minutes: 5
 
-      - name: Build single-file exe
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Version
+        id: version
         shell: pwsh
-        env:
-          TAG: ${{ github.ref_name }}
         run: |
-          $version = $env:TAG.TrimStart('v')
-          dotnet publish src/StayAwake/StayAwake.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
-            -p:DebugType=none -p:Version=$version -o publish
-          $hash = (Get-FileHash publish/StayAwake.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  StayAwake.exe" | Set-Content -Encoding ascii publish/StayAwake.exe.sha256
-          Get-ChildItem publish
+          $v = ([xml](Get-Content src/StayAwake/StayAwake.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($env:GITHUB_REF -like 'refs/tags/v*' -and $env:GITHUB_REF_NAME.TrimStart('v') -ne $v) {
+            throw "Tag $env:GITHUB_REF_NAME does not match the csproj version $v. Use tools/release.ps1."
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build app
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        run: >-
+          dotnet publish src/StayAwake/StayAwake.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -o publish
+
+      - name: Build installer
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          # A fixed Inno Setup version, so a new one can't change the installer unnoticed.
+          choco install innosetup --version 6.7.1 -y --no-progress --allow-downgrade
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          $sig = Get-AuthenticodeSignature $iscc
+          if ($sig.Status -ne 'Valid') { throw "ISCC.exe signature is $($sig.Status)" }
+          & $iscc /DAppVersion=${{ steps.version.outputs.version }} installer\stay-awake.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
-          name: release
-          path: publish/StayAwake.exe*
+          name: installer
+          path: dist/*-setup.exe
 
-  # Only this job can write to the repo, and it runs only for tags.
-  release:
+  # Only this job can write to the repo or see the signing key, and it builds nothing.
+  publish:
     needs: build
     if: startsWith(github.ref, 'refs/tags/')
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: release
-          path: publish
+          name: installer
+          path: dist
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          path: src
+          sparse-checkout: |
+            tools/sign-release.ps1
+            assets/update-key.pub
+          sparse-checkout-cone-mode: false
+
+      # Installed copies only install an update signed with this key.
+      - name: Sign
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          src/tools/sign-release.ps1 dist
+          foreach ($file in Get-ChildItem dist\*.exe) {
+            $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower()
+            Set-Content -Path "$($file.FullName).sha256" -Value "$hash  $($file.Name)" -NoNewline -Encoding ascii
+          }
 
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
+          tag_name: ${{ github.ref_name }}
           name: 'Stay Awake ${{ github.ref_name }}'
-          files: |
-            publish/StayAwake.exe
-            publish/StayAwake.exe.sha256
+          files: dist/*
+          generate_release_notes: true
           body: |
             ## Download
 
-            Download **`StayAwake.exe`** from **Assets** below and double-click it. No install needed.
+            Download **`StayAwake-${{ needs.build.outputs.version }}-setup.exe`** below and run it. No admin needed.
+            Already installed? The app finds this update itself and installs it in one click.
 
-            **First launch:** the app is free and not code-signed, so Windows may say "Windows protected your PC".
+            **First launch:** the installer isn't code-signed, so Windows may say "Windows protected your PC".
             Click **More info**, then **Run anyway**.
-
-            ## What it does
-
-            Keeps your PC awake for 1 hour, 4 hours or until you turn it off, even on battery or with the lid closed,
-            then puts your sleep settings back exactly as they were.
