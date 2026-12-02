@@ -58,6 +58,18 @@ static class Updater
         return path;
     }
 
+    /// <summary>Deletes installers left from earlier updates (not one that may still be running).</summary>
+    public static void CleanUp()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "StayAwake-update");
+        if (!Directory.Exists(folder)) return;
+        foreach (var file in Directory.GetFiles(folder))
+        {
+            try { if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromMinutes(5)) File.Delete(file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     /// <summary>Starts the installer silently. It waits for this app to close, then starts the new version.</summary>
     public static void RunInstaller(string path) =>
         Process.Start(new ProcessStartInfo(path, ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]) { UseShellExecute = false });

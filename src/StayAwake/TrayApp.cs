@@ -57,7 +57,7 @@ sealed class TrayApp : ApplicationContext
         {
             // A few seconds after opening, so it never gets in the way of turning on.
             var later = new System.Windows.Forms.Timer { Interval = 5_000 };
-            later.Tick += (_, _) => { later.Dispose(); _ = CheckForUpdate(manual: false); };
+            later.Tick += (_, _) => { later.Dispose(); Updater.CleanUp(); _ = CheckForUpdate(manual: false); };
             later.Start();
         }
         if (start is null)
