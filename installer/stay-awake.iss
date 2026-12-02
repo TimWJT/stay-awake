@@ -65,7 +65,8 @@ var
   Code, Waited: Integer;
 begin
   Result := True;
-  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1', 'InstallLocation', Dir)
+  // ExpandConstant turns the AppId's escaped "{{" into "{".
+  if RegQueryStringValue(HKCU, ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1'), 'InstallLocation', Dir)
     and FileExists(AddBackslash(Dir) + 'StayAwake.exe') then
     Exec(AddBackslash(Dir) + 'StayAwake.exe', '--quit', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Waited := 0;
