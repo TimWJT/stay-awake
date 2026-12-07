@@ -109,10 +109,15 @@ jobs:
           files: dist/*
           generate_release_notes: true
           body: |
-            ## Download
+            ## ⬇️ [Download Stay Awake for Windows](https://github.com/TimWJT/stay-awake/releases/download/${{ github.ref_name }}/StayAwake-${{ needs.build.outputs.version }}-setup.exe)
 
-            Download **`StayAwake-${{ needs.build.outputs.version }}-setup.exe`** below and run it. No admin needed.
-            Already installed? The app finds this update itself and installs it in one click.
+            **Recommended for most people.** Once it has downloaded, open the file and follow the steps.
+            No admin needed. Already installed? The app finds this update itself and installs it in one click.
 
             **First launch:** the installer isn't code-signed, so Windows may say "Windows protected your PC".
             Click **More info**, then **Run anyway**.
+
+            ### The other files
+
+            `.sha256` and `.sig` files let the app (and anyone who wants to) check the download is genuine.
+            You never need to download them.

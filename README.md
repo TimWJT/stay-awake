@@ -8,7 +8,11 @@ Use it to let a download, a backup, a render or an AI agent keep working while t
 
 ## Download
 
-Get **`StayAwake-x.y.z-setup.exe`** from the [latest release](https://github.com/TimWJT/stay-awake/releases/latest) and run it. It installs for your user only (no admin) and adds Stay Awake to the Start menu. Windows 10 or 11, 64-bit.
+### [⬇️ Download Stay Awake for Windows](https://github.com/TimWJT/stay-awake/releases/latest)
+
+**Recommended for most people.** On that page, click **Download Stay Awake for Windows** at the top, then open the file it downloads.
+
+It installs for your user only (no admin) and adds Stay Awake to the Start menu. Windows 10 or 11, 64-bit.
 
 The installer isn't code-signed, so the first time Windows may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
