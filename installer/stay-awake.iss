@@ -50,9 +50,6 @@ Filename: "{app}\StayAwake.exe"; Flags: nowait; Check: WizardSilent
 ; Turns it off (putting the sleep settings back) and closes it.
 Filename: "{app}\StayAwake.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "QuitStayAwake"
 
-[UninstallDelete]
-Type: filesandordirs; Name: "{localappdata}\StayAwake"
-
 [Code]
 const
   Mutexes = 'Local\StayAwake.App,Local\StayAwake.Watchdog';
@@ -77,7 +74,23 @@ begin
   end;
   if CheckForMutexes(Mutexes) then
   begin
-    SuppressibleMsgBox('Stay Awake is still running. Click its icon by the clock, choose "Turn off" or "Close this app", then run setup again.', mbError, MB_OK, IDOK);
+    SuppressibleMsgBox('Stay Awake is still running. Click its icon by the clock, choose "Turn off" or "Quit Stay Awake", then run setup again.', mbError, MB_OK, IDOK);
     Result := False;
+  end;
+end;
+
+// Only remove %LOCALAPPDATA%\StayAwake after uninstall if state.json was restored and deleted.
+// If --quit timed out while a session was still active, keep state.json so saved settings aren't lost.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    DataDir := ExpandConstant('{localappdata}\StayAwake');
+    if not FileExists(DataDir + '\state.json') then
+      DelTree(DataDir, True, True, True)
+    else
+      DeleteFile(DataDir + '\prefs.json');
   end;
 end;

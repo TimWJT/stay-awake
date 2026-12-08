@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 
 namespace StayAwake;
 
@@ -10,29 +11,38 @@ static class Program
     // The installer waits for both mutexes to be gone before replacing the exe.
     internal const string AppMutex = @"Local\StayAwake.App", WatchdogMutex = @"Local\StayAwake.Watchdog";
     internal const string QuitEvent = @"Local\StayAwake.Quit";
+    internal const string ShowEvent = @"Local\StayAwake.Show";
 
     [STAThread]
     static int Main(string[] args)
     {
-        var session = new Session(new WindowsPowerPlan(), Folder);
-        if (args is ["--watch", var pid]) return Watch(session, int.Parse(pid));
+        var session = new Session(new WindowsPowerPlan(), Folder, new WmiBrightness());
+        if (args is ["--watch", var pidText])
+            return int.TryParse(pidText, out var pid) && pid > 0 ? Watch(session, pid) : 1;
         if (args is ["--quit"]) return Quit(session);
 
         using var single = new Mutex(true, AppMutex, out var first);
-        ApplicationConfiguration.Initialize();
+        using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEvent);
         if (!first)
         {
-            MessageBox.Show("Stay Awake is already running. Click its icon next to the clock.", "Stay Awake");
+            showEvent.Set();
             return 0;
         }
 
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-        Application.ThreadException += (_, e) =>
-            MessageBox.Show(e.Exception.Message, "Stay Awake", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        using var quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEvent);
 
-        // "--start 1h", "4h", "always" or a number of minutes turns it on straight away.
-        var start = args is ["--start", var name] ? name : null;
-        Application.Run(new TrayApp(session, start));
+        string? start = null;
+        bool startHidden = false;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (args[i].Equals("--start", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                start = args[++i];
+            else if (args[i].Equals("--tray", StringComparison.OrdinalIgnoreCase))
+                startHidden = true;
+        }
+
+        var app = new App(session, start, startHidden, quitEvent, showEvent);
+        app.Run();
         GC.KeepAlive(single);
         return 0;
     }
@@ -46,8 +56,9 @@ static class Program
             using var main = Process.GetProcessById(pid);
             main.WaitForExit();
         }
-        catch (ArgumentException) { }
-        session.Restore(onlyPid: pid);
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        try { session.Restore(onlyPid: pid); }
+        catch { return 1; }
         return 0;
     }
 
@@ -78,13 +89,32 @@ static class Program
         });
 }
 
-enum Duration { OneHour, FourHours, UntilOff }
+// Keep original numeric values (0, 1, 2) stable so v1.0.0 prefs.json files upgrade cleanly.
+enum Duration
+{
+    OneHour = 0,
+    FourHours = 1,
+    UntilOff = 2,
+    ThirtyMinutes = 3,
+    TwoHours = 4
+}
 
 static class Durations
 {
-    public static Duration? Parse(string name) => name switch
+    public static readonly Duration[] All =
+    [
+        Duration.ThirtyMinutes,
+        Duration.OneHour,
+        Duration.TwoHours,
+        Duration.FourHours,
+        Duration.UntilOff
+    ];
+
+    public static Duration? Parse(string name) => name.ToLowerInvariant() switch
     {
+        "30m" => Duration.ThirtyMinutes,
         "1h" => Duration.OneHour,
+        "2h" => Duration.TwoHours,
         "4h" => Duration.FourHours,
         "always" => Duration.UntilOff,
         _ => null
@@ -92,14 +122,18 @@ static class Durations
 
     public static DateTimeOffset? EndsAt(Duration d) => d switch
     {
+        Duration.ThirtyMinutes => DateTimeOffset.Now.AddMinutes(30),
         Duration.OneHour => DateTimeOffset.Now.AddHours(1),
+        Duration.TwoHours => DateTimeOffset.Now.AddHours(2),
         Duration.FourHours => DateTimeOffset.Now.AddHours(4),
         _ => null
     };
 
     public static string Label(Duration d) => d switch
     {
+        Duration.ThirtyMinutes => "for 30 minutes",
         Duration.OneHour => "for 1 hour",
+        Duration.TwoHours => "for 2 hours",
         Duration.FourHours => "for 4 hours",
         _ => "until I turn it off"
     };

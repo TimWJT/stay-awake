@@ -1,0 +1,177 @@
+<Window x:Class="StayAwake.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Stay Awake" Width="516" SizeToContent="Height" MinWidth="460" MaxHeight="820"
+        ResizeMode="CanMinimize"
+        WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/StayAwake;component/app.ico"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Text}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="22,20,22,20">
+
+      <!-- Hero Status Card -->
+      <Border x:Name="HeroCard" Background="{DynamicResource Card}" BorderBrush="{DynamicResource Border}"
+              BorderThickness="1" CornerRadius="12" Padding="18,16">
+        <DockPanel LastChildFill="True">
+          <!-- Sun / Moon Icon Badge -->
+          <Border x:Name="IconBadge" DockPanel.Dock="Left" Width="50" Height="50" CornerRadius="25"
+                  Background="{DynamicResource MoonBg}" VerticalAlignment="Center" Margin="0,0,15,0">
+            <Grid>
+              <!-- Amber Sun (shown when active) -->
+              <Canvas x:Name="SunIcon" Width="32" Height="32" Visibility="Collapsed">
+                <Ellipse Canvas.Left="9" Canvas.Top="9" Width="14" Height="14" Fill="#F59E0B"/>
+                <Line X1="16" Y1="2" X2="16" Y2="5.5" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="16" Y1="26.5" X2="16" Y2="30" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="2" Y1="16" X2="5.5" Y2="16" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="26.5" Y1="16" X2="30" Y2="16" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="6.1" Y1="6.1" X2="8.6" Y2="8.6" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="23.4" Y1="23.4" X2="25.9" Y2="25.9" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="25.9" Y1="6.1" X2="23.4" Y2="8.6" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                <Line X1="8.6" Y1="23.4" X2="6.1" Y2="25.9" Stroke="#F59E0B" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+              </Canvas>
+              <!-- Crescent Moon (shown when off) -->
+              <Path x:Name="MoonIcon" Width="24" Height="24" Stretch="Uniform"
+                    Fill="{DynamicResource MoonFg}"
+                    Data="M 19.5,14.8 A 9.5,9.5 0 1 1 9.2,4.5 A 7.5,7.5 0 0 0 19.5,14.8 Z"/>
+            </Grid>
+          </Border>
+
+          <!-- Turn Off Button (visible when active) -->
+          <Button x:Name="TurnOffButton" DockPanel.Dock="Right" VerticalAlignment="Center"
+                  Style="{StaticResource TurnOffButton}" Content="Turn off" Margin="12,0,0,0"
+                  Visibility="Collapsed" Click="TurnOff_Click"/>
+
+          <!-- Status Text -->
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock x:Name="StatusTitle" Text="Off" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock x:Name="StatusDetail" Text="Your Windows sleep settings are untouched."
+                       Foreground="{DynamicResource Sub}" FontSize="13" Margin="0,3,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Update Banner (hidden unless a newer version was found) -->
+      <Border x:Name="UpdateBanner" Visibility="Collapsed" Background="{DynamicResource InfoBg}"
+              CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+        <DockPanel>
+          <Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Style="{StaticResource ActivePillButton}"
+                  Content="Install update" Padding="12,6" FontSize="12.5" Margin="10,0,0,0"
+                  Click="InstallUpdate_Click"/>
+          <TextBlock x:Name="UpdateBannerText" VerticalAlignment="Center" Foreground="{DynamicResource InfoFg}"
+                     FontWeight="Medium" TextWrapping="Wrap"/>
+        </DockPanel>
+      </Border>
+
+      <!-- Notice / Alert Banner (hidden when empty) -->
+      <Border x:Name="NoticeBanner" Visibility="Collapsed" Background="{DynamicResource InfoBg}"
+              CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="✕"
+                  Foreground="{DynamicResource Sub}" VerticalAlignment="Top" Margin="8,-2,-4,0"
+                  ToolTip="Dismiss" Click="DismissNotice_Click"/>
+          <TextBlock x:Name="NoticeText" Foreground="{DynamicResource InfoFg}" TextWrapping="Wrap"
+                     VerticalAlignment="Center"/>
+        </DockPanel>
+      </Border>
+
+      <!-- Keep PC Awake Card -->
+      <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Border}"
+              BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="0,14,0,0">
+        <StackPanel>
+          <TextBlock Text="Keep PC awake" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+          <!-- Preset Duration Buttons -->
+          <UniformGrid Columns="5" Margin="-3,0,-3,0">
+            <Button x:Name="Btn30m" Style="{StaticResource PillButton}" Content="30 min" Margin="3,0" Click="Preset_Click" Tag="30m"/>
+            <Button x:Name="Btn1h" Style="{StaticResource PillButton}" Content="1 hour" Margin="3,0" Click="Preset_Click" Tag="1h"/>
+            <Button x:Name="Btn2h" Style="{StaticResource PillButton}" Content="2 hours" Margin="3,0" Click="Preset_Click" Tag="2h"/>
+            <Button x:Name="Btn4h" Style="{StaticResource PillButton}" Content="4 hours" Margin="3,0" Click="Preset_Click" Tag="4h"/>
+            <Button x:Name="BtnAlways" Style="{StaticResource PillButton}" Content="Until off" Margin="3,0" Click="Preset_Click" Tag="always"/>
+          </UniformGrid>
+
+          <!-- Custom Duration Row -->
+          <DockPanel Margin="0,12,0,0" LastChildFill="False">
+            <TextBlock DockPanel.Dock="Left" Text="Custom:" Foreground="{DynamicResource Sub}"
+                       VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <TextBox x:Name="CustomHoursBox" DockPanel.Dock="Left" Style="{StaticResource NumInput}"
+                     Width="48" Text="1" MaxLength="3" AutomationProperties.Name="Custom hours" KeyDown="CustomInput_KeyDown"/>
+            <TextBlock DockPanel.Dock="Left" Text="hr" Foreground="{DynamicResource Sub}"
+                       VerticalAlignment="Center" Margin="6,0,12,0"/>
+            <TextBox x:Name="CustomMinutesBox" DockPanel.Dock="Left" Style="{StaticResource NumInput}"
+                     Width="48" Text="30" MaxLength="4" AutomationProperties.Name="Custom minutes" KeyDown="CustomInput_KeyDown"/>
+            <TextBlock DockPanel.Dock="Left" Text="min" Foreground="{DynamicResource Sub}"
+                       VerticalAlignment="Center" Margin="6,0,0,0"/>
+            <Button x:Name="CustomStartButton" DockPanel.Dock="Right" Style="{StaticResource PillButton}"
+                    Content="Start custom" Padding="14,6" Click="CustomStart_Click"/>
+          </DockPanel>
+
+          <Border Height="1" Background="{DynamicResource Border}" Margin="0,14,0,14"/>
+
+          <!-- Lock PC / screen off actions -->
+          <Button x:Name="LockPcButton" Style="{StaticResource ActionButton}" HorizontalAlignment="Stretch"
+                  Content="Lock PC and stay awake for 4 hours" Click="LockPc_Click"/>
+          <Button x:Name="ScreenOffButton" Style="{StaticResource ActionButton}" HorizontalAlignment="Stretch"
+                  Margin="0,8,0,0" Content="Turn screen off, no password, stay awake for 4 hours" Click="ScreenOff_Click"/>
+          <TextBlock Text="Lock asks for your password when you come back. Screen off doesn't: the screen goes dark after 1 minute without use, and moving the mouse brings it back."
+                     Foreground="{DynamicResource Sub}" FontSize="12.5" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        </StackPanel>
+      </Border>
+
+      <!-- Options & Live Power Status Card -->
+      <Border Background="{DynamicResource Card}" BorderBrush="{DynamicResource Border}"
+              BorderThickness="1" CornerRadius="12" Padding="18,15" Margin="0,14,0,0">
+        <StackPanel>
+          <CheckBox x:Name="LidClosedCheck" Content="Stay awake with the lid closed"
+                    Checked="LidClosed_Changed" Unchecked="LidClosed_Changed"/>
+          <TextBlock Text="On battery, Windows may still pause your jobs with the lid closed. Keep it open, or plug in. Never put a running laptop in a bag."
+                     Foreground="{DynamicResource Sub}" FontSize="12.5" Margin="24,3,0,0" TextWrapping="Wrap"/>
+
+          <Border Height="1" Background="{DynamicResource Border}" Margin="0,13,0,13"/>
+
+          <!-- Battery Safety Row -->
+          <DockPanel>
+            <Border x:Name="BatteryBadge" DockPanel.Dock="Right" Background="{DynamicResource CardAlt}"
+                    BorderBrush="{DynamicResource Border}" BorderThickness="1" CornerRadius="6" Padding="9,3"
+                    VerticalAlignment="Center">
+              <TextBlock x:Name="BatteryBadgeText" Text="Plugged in" FontSize="12.5" FontWeight="Medium"/>
+            </Border>
+            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+              <TextBlock Text="Battery safety" FontWeight="Medium"/>
+              <TextBlock Text="Automatically turns off at 20% on battery." Foreground="{DynamicResource Sub}" FontSize="12.5" Margin="0,1,0,0"/>
+            </StackPanel>
+          </DockPanel>
+
+          <Border Height="1" Background="{DynamicResource Border}" Margin="0,12,0,12"/>
+
+          <!-- Active Power Plan Status Row -->
+          <StackPanel>
+            <TextBlock Text="Windows power plan" FontWeight="Medium"/>
+            <TextBlock x:Name="PowerPlanStatusText" Text="Untouched — sleep settings are at your normal values."
+                       Foreground="{DynamicResource Sub}" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Footer -->
+      <DockPanel Margin="2,14,2,0">
+        <Button DockPanel.Dock="Right" Style="{StaticResource PillButton}" Content="Quit"
+                Padding="14,5" FontSize="12.5" Click="Quit_Click"
+                ToolTip="Restores sleep settings and closes Stay Awake completely."/>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock x:Name="VersionText" Text="v1.0.0" Foreground="{DynamicResource Sub}" FontSize="12.5"
+                     VerticalAlignment="Center"/>
+          <TextBlock Text=" · " Foreground="{DynamicResource Sub}" FontSize="12.5" VerticalAlignment="Center"/>
+          <Button x:Name="CheckUpdatesButton" Style="{StaticResource LinkButton}" Content="Check for updates"
+                  FontSize="12.5" VerticalAlignment="Center" Click="CheckUpdates_Click"/>
+          <TextBlock Text=" · " Foreground="{DynamicResource Sub}" FontSize="12.5" VerticalAlignment="Center"/>
+          <CheckBox x:Name="AutoUpdateCheck" Content="Auto-check" FontSize="12.5"
+                    Foreground="{DynamicResource Sub}" VerticalAlignment="Center"
+                    Checked="AutoUpdate_Changed" Unchecked="AutoUpdate_Changed"/>
+        </StackPanel>
+      </DockPanel>
+
+    </StackPanel>
+  </ScrollViewer>
+</Window>

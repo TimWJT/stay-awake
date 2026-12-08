@@ -1,6 +1,6 @@
 # Releases a new version: sets the version, runs the tests, commits, tags and pushes.
 # GitHub then builds the installer and publishes the release, and installed copies offer the
-# update within a day (or straight away from "Check for updates now").
+# update within a day (or straight away from "Check for updates").
 #
 #   powershell -File tools\release.ps1 1.0.1
 

@@ -1,6 +1,6 @@
 # Stay Awake — agent notes
 
-Windows tray app (.NET 8 WinForms). It sets the active power plan's "sleep after" to never (and lid close to do nothing, if ticked), and restores the old values when off. Mainly for Tim's own laptop, public on GitHub.
+Windows desktop & tray app (.NET 8 WPF + WinForms tray icon). It sets the active power plan's "sleep after" to never (and lid close to do nothing, if ticked), and restores the old values when off. Mainly for Tim's own laptop, public on GitHub.
 
 ## Release an update
 

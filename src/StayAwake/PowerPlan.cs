@@ -10,11 +10,18 @@ public sealed record PowerSetting(Guid Subgroup, Guid Setting, bool Ac)
     static readonly Guid SleepAfter = new("29f6c1db-86da-48c5-9fdb-f2b67b1f44da");
     static readonly Guid Buttons = new("4f971e89-eebd-4455-a8de-9e59040e7347");
     static readonly Guid LidClose = new("5ca83367-6e45-459f-a27b-476b1d01c936");
+    static readonly Guid Display = new("7516b95f-f776-4464-8c53-06167f40cc99");
+    static readonly Guid ScreenOffAfter = new("3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e");
+    static readonly Guid LockScreenOffAfter = new("8ec4b3a5-6868-48c2-be75-4f3044be88a7");
 
     public static readonly PowerSetting SleepOnBattery = new(Sleep, SleepAfter, false);
     public static readonly PowerSetting SleepPluggedIn = new(Sleep, SleepAfter, true);
     public static readonly PowerSetting LidOnBattery = new(Buttons, LidClose, false);
     public static readonly PowerSetting LidPluggedIn = new(Buttons, LidClose, true);
+    public static readonly PowerSetting ScreenOnBattery = new(Display, ScreenOffAfter, false);
+    public static readonly PowerSetting ScreenPluggedIn = new(Display, ScreenOffAfter, true);
+    public static readonly PowerSetting LockScreenOnBattery = new(Display, LockScreenOffAfter, false);
+    public static readonly PowerSetting LockScreenPluggedIn = new(Display, LockScreenOffAfter, true);
 }
 
 public interface IPowerPlan
