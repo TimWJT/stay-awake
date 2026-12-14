@@ -73,7 +73,7 @@ This is the only time Stay Awake uses the internet. It sends nothing about you o
 
 ## Build from source
 
-Needs Rust (stable, MSVC toolchain). Stay Awake is a single native exe (Win32 + Direct2D, no .NET).
+Needs Rust (stable, MSVC toolchain) and the Windows SDK (for `rc.exe`, which embeds the icon and version info). Stay Awake is a single native exe (Win32 + Direct2D, no .NET).
 
 ```bash
 cargo test --release
@@ -83,6 +83,8 @@ cargo build --release
 The exe is `target/release/StayAwake.exe`. `StayAwake.exe --start 30m|1h|2h|4h|always|<minutes>` opens it already on, `--tray` starts hidden in the system tray, and `--quit` closes a running copy. Regenerate the icon with `tools/make-icon.ps1`.
 
 To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build as above, then run `iscc /DAppVersion=1.0.0 installer\stay-awake.iss`.
+
+Versions up to 1.1.0 were C# / .NET 8. From 1.2.0 it's Rust, with the same installer AppId, update key (`assets/update-key.pub`), asset names and settings files, so installed 1.x copies update across the switch.
 
 ## Releasing
 

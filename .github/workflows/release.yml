@@ -102,6 +102,8 @@ jobs:
           name: 'Stay Awake ${{ github.ref_name }}'
           files: dist/*
           generate_release_notes: true
+          # A draft: installed copies follow releases/latest, which ignores drafts, so nothing ships until it's published by hand.
+          draft: true
           body: |
             ## ⬇️ [Download Stay Awake for Windows](https://github.com/TimWJT/stay-awake/releases/download/${{ github.ref_name }}/StayAwake-${{ needs.build.outputs.version }}-setup.exe)
 
