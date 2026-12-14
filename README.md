@@ -73,19 +73,16 @@ This is the only time Stay Awake uses the internet. It sends nothing about you o
 
 ## Build from source
 
-Needs the .NET 8 SDK.
+Needs Rust (stable, MSVC toolchain). Stay Awake is a single native exe (Win32 + Direct2D, no .NET).
 
 ```bash
-dotnet test
+cargo test --release
+cargo build --release
 ```
 
-```bash
-dotnet publish src/StayAwake/StayAwake.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
-```
+The exe is `target/release/StayAwake.exe`. `StayAwake.exe --start 30m|1h|2h|4h|always|<minutes>` opens it already on, `--tray` starts hidden in the system tray, and `--quit` closes a running copy. Regenerate the icon with `tools/make-icon.ps1`.
 
-`StayAwake.exe --start 30m|1h|2h|4h|always|<minutes>` opens it already on, `--tray` starts hidden in the system tray, and `--quit` closes a running copy. Regenerate the icon with `tools/make-icon.ps1`.
-
-To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), publish as above, then run `iscc /DAppVersion=1.0.0 installer\stay-awake.iss`.
+To build the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), build as above, then run `iscc /DAppVersion=1.0.0 installer\stay-awake.iss`.
 
 ## Releasing
 

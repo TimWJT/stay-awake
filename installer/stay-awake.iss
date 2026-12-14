@@ -1,6 +1,8 @@
 ; Inno Setup script for the Windows installer. The release workflow passes /DAppVersion=x.y.z.
-; Build locally (after publishing to ..\publish) with:
+; Build locally (after `cargo build --release`) with:
 ;   iscc /DAppVersion=1.0.0 installer\stay-awake.iss
+; AppId, install folder, exe name, mutex names and output name are the same as the C# (1.x)
+; releases, so installed copies update across the switch to Rust in either direction.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -34,7 +36,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Files]
-Source: "..\publish\StayAwake.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\target\release\StayAwake.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 
 [Icons]

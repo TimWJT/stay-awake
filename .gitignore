@@ -1,7 +1,3 @@
-bin/
-obj/
+target/
 publish/
 dist/
-*.user
-.vs/
-TestResults/

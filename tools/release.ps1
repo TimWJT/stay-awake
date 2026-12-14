@@ -1,4 +1,4 @@
-# Releases a new version: sets the version, runs the tests, commits, tags and pushes.
+# Releases a new version: sets the version in Cargo.toml, runs the tests, commits, tags and pushes.
 # GitHub then builds the installer and publishes the release, and installed copies offer the
 # update within a day (or straight away from "Check for updates").
 #
@@ -19,16 +19,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not update from GitHub.' }
 git fetch --tags --quiet
 if (git tag --list "v$Version") { throw "v$Version is already released." }
 
-$csproj = 'src\StayAwake\StayAwake.csproj'
-$text = Get-Content $csproj -Raw
-$current = [regex]::Match($text, '<Version>([^<]+)</Version>').Groups[1].Value
+$toml = 'Cargo.toml'
+$text = Get-Content $toml -Raw
+$current = [regex]::Match($text, '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
 if ([version]$Version -lt [version]$current) { throw "$Version is lower than the current version $current." }
 if ($Version -ne $current) {
-    [IO.File]::WriteAllText((Resolve-Path $csproj), ($text -replace '<Version>[^<]+</Version>', "<Version>$Version</Version>"))
+    $re = [regex]'(?m)^version\s*=\s*"[^"]+"'
+    [IO.File]::WriteAllText((Resolve-Path $toml), $re.Replace($text, "version = `"$Version`"", 1))
 }
 
-dotnet test -c Release
-if ($LASTEXITCODE -ne 0) { git checkout -- $csproj; throw 'Tests failed, so nothing was released.' }
+# Also updates the version in Cargo.lock.
+cargo test --release
+if ($LASTEXITCODE -ne 0) { git checkout -- $toml Cargo.lock; throw 'Tests failed, so nothing was released.' }
 
 if ($Version -ne $current) {
     git commit -am "Stay Awake $Version"
