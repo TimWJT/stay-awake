@@ -388,6 +388,7 @@ impl Controller {
             if self.state.is_none() {
                 self.active_preset = None;
                 self.platform.keep_awake(false);
+                self.platform.drop_watchdog();
             }
         }
         r
@@ -412,6 +413,9 @@ impl Controller {
         self.active_preset = None;
         self.warned_on_battery = false;
         self.platform.keep_awake(false);
+        // Everything is back, so the crash-recovery helper has nothing left to do: end it now
+        // instead of leaving it running until the app quits.
+        self.platform.drop_watchdog();
         match message {
             Some((text, kind, balloon)) => {
                 if balloon {
@@ -693,6 +697,7 @@ mod tests {
         overlay: Cell<bool>,
         idle: Cell<(u32, u32)>,
         watchdog_starts: Cell<u32>,
+        watchdog_drops: Cell<u32>,
     }
 
     struct Sys(Rc<FakeSys>);
@@ -718,7 +723,9 @@ mod tests {
             self.0.watchdog_starts.set(self.0.watchdog_starts.get() + 1);
             Ok(())
         }
-        fn drop_watchdog(&mut self) {}
+        fn drop_watchdog(&mut self) {
+            self.0.watchdog_drops.set(self.0.watchdog_drops.get() + 1);
+        }
         fn show_overlay(&self) {
             self.0.overlay.set(true);
         }
@@ -754,6 +761,7 @@ mod tests {
         c.tick();
         assert!(!c.is_active() && !sys.awake.get());
         assert!(f.all_back());
+        assert_eq!(sys.watchdog_drops.get(), 1, "the helper ends once everything is back");
         assert_eq!(c.balloons.last().unwrap().0, "Time is up. Your PC sleeps as normal again.");
         // The preset is remembered in prefs.json, in the C# format.
         let prefs = std::fs::read_to_string(f.folder.join("prefs.json")).unwrap();

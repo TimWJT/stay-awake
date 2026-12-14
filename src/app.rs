@@ -90,8 +90,14 @@ impl Platform for WinPlatform {
         self.watchdog = Some(start_watchdog()?);
         Ok(())
     }
+    /// Ends the helper. Only called once state.json is gone (nothing left to put back), so
+    /// stopping it can't lose a restore. The handle has full access from CreateProcessW.
     fn drop_watchdog(&mut self) {
-        self.watchdog = None; // it ends by itself once this process has
+        if let Some(h) = self.watchdog.take() {
+            unsafe {
+                let _ = windows::Win32::System::Threading::TerminateProcess(h.0, 0);
+            }
+        }
     }
     fn show_overlay(&self) {
         overlay::show(self.hwnd)
@@ -755,12 +761,12 @@ impl App {
         self.layout.as_ref()?.hits.iter().rev().find(|(r, _)| r.contains(x, y)).map(|(_, a)| *a)
     }
 
-    fn paint(&mut self) {
+    fn paint(&mut self, hdc: windows::Win32::Graphics::Gdi::HDC) {
         if self.layout.is_none() {
             self.layout = Some(self.build_layout());
         }
         let Some(layout) = self.layout.take() else { return };
-        self.renderer.render(self.hwnd, self.dpi, self.pal.bg, &layout.shapes, &self.pal);
+        self.renderer.render(self.hwnd, hdc, self.dpi, self.pal.bg, &layout.shapes, &self.pal);
         self.layout = Some(layout);
     }
 }
@@ -829,8 +835,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     match msg {
         WM_PAINT => {
             let mut ps = PAINTSTRUCT::default();
-            unsafe { BeginPaint(hwnd, &mut ps) };
-            with_app(|a| a.paint());
+            let hdc = unsafe { BeginPaint(hwnd, &mut ps) };
+            with_app(|a| a.paint(hdc));
             unsafe {
                 let _ = EndPaint(hwnd, &ps);
             }

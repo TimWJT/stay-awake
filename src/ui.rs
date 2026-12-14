@@ -7,14 +7,13 @@ use std::collections::HashMap;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
-    D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_END_CLOSED, D2D_RECT_F, D2D_SIZE_F,
-    D2D_SIZE_U,
+    D2D1_ALPHA_MODE_IGNORE, D2D1_COLOR_F, D2D1_FIGURE_BEGIN_FILLED, D2D1_PIXEL_FORMAT, D2D1_FIGURE_END_CLOSED, D2D_RECT_F, D2D_SIZE_F,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Factory, ID2D1HwndRenderTarget, ID2D1PathGeometry, ID2D1SolidColorBrush,
+    D2D1CreateFactory, ID2D1DCRenderTarget, ID2D1Factory, ID2D1PathGeometry, ID2D1SolidColorBrush,
     ID2D1StrokeStyle, D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_CAP_STYLE_ROUND,
     D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_ELLIPSE, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_HWND_RENDER_TARGET_PROPERTIES, D2D1_PRESENT_OPTIONS_NONE, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+    D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_SOFTWARE,
     D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES, D2D1_SWEEP_DIRECTION_CLOCKWISE,
     D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
 };
@@ -24,6 +23,8 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP,
     DWRITE_WORD_WRAPPING_WRAP,
 };
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
+use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows_numerics::Vector2;
 
@@ -647,7 +648,7 @@ pub struct Renderer {
     d2d: ID2D1Factory,
     dwrite: IDWriteFactory,
     formats: RefCell<HashMap<(u32, Weight), IDWriteTextFormat>>,
-    rt: Option<ID2D1HwndRenderTarget>,
+    rt: Option<ID2D1DCRenderTarget>,
     brush: Option<ID2D1SolidColorBrush>,
     round: ID2D1StrokeStyle,
 }
@@ -715,13 +716,8 @@ impl Renderer {
         self.brush = None;
     }
 
-    pub fn resize(&mut self, w: u32, h: u32) {
-        if let Some(rt) = &self.rt {
-            unsafe {
-                let _ = rt.Resize(&D2D_SIZE_U { width: w.max(1), height: h.max(1) });
-            }
-        }
-    }
+    /// The DC target is bound to the window's size on every paint; nothing to do here.
+    pub fn resize(&mut self, _w: u32, _h: u32) {}
 
     pub fn set_dpi(&mut self, dpi: u32) {
         if let Some(rt) = &self.rt {
@@ -729,22 +725,20 @@ impl Renderer {
         }
     }
 
-    fn ensure_target(&mut self, hwnd: HWND, dpi: u32) -> Option<ID2D1HwndRenderTarget> {
+    /// A software DC render target, bound to the paint DC each time. Unlike a software HWND
+    /// target it keeps no second full-window buffer (Battery Check measured ~12 MB vs ~35 MB),
+    /// and it keeps the graphics driver out of the process.
+    fn ensure_target(&mut self, dpi: u32) -> Option<ID2D1DCRenderTarget> {
         if let Some(rt) = &self.rt {
             return Some(rt.clone());
         }
         unsafe {
-            let mut rc = RECT::default();
-            let _ = GetClientRect(hwnd, &mut rc);
-            // Software rendering: a small, mostly static window doesn't need the GPU, and this
-            // keeps the graphics driver (tens of MB) out of the process.
-            let props = D2D1_RENDER_TARGET_PROPERTIES { r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE, ..Default::default() };
-            let hwnd_props = D2D1_HWND_RENDER_TARGET_PROPERTIES {
-                hwnd,
-                pixelSize: D2D_SIZE_U { width: (rc.right - rc.left).max(1) as u32, height: (rc.bottom - rc.top).max(1) as u32 },
-                presentOptions: D2D1_PRESENT_OPTIONS_NONE,
+            let props = D2D1_RENDER_TARGET_PROPERTIES {
+                r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
+                ..Default::default()
             };
-            let rt = self.d2d.CreateHwndRenderTarget(&props, &hwnd_props).ok()?;
+            let rt = self.d2d.CreateDCRenderTarget(&props).ok()?;
             rt.SetDpi(dpi as f32, dpi as f32);
             self.brush = rt.CreateSolidColorBrush(&Color(0).d2d(1.0), None).ok();
             self.rt = Some(rt.clone());
@@ -758,9 +752,16 @@ impl Renderer {
         Some(b)
     }
 
-    pub fn render(&mut self, hwnd: HWND, dpi: u32, bg: Color, shapes: &[Shape], pal: &Palette) {
-        let Some(rt) = self.ensure_target(hwnd, dpi) else { return };
+    /// Draws into `hdc` (from BeginPaint).
+    pub fn render(&mut self, hwnd: HWND, hdc: HDC, dpi: u32, bg: Color, shapes: &[Shape], pal: &Palette) {
+        let Some(rt) = self.ensure_target(dpi) else { return };
         unsafe {
+            let mut rc = RECT::default();
+            let _ = GetClientRect(hwnd, &mut rc);
+            if rt.BindDC(hdc, &rc).is_err() {
+                return;
+            }
+            rt.SetDpi(dpi as f32, dpi as f32);
             rt.BeginDraw();
             rt.Clear(Some(&bg.d2d(1.0)));
             for s in shapes {
@@ -774,7 +775,7 @@ impl Renderer {
         }
     }
 
-    unsafe fn draw(&self, rt: &ID2D1HwndRenderTarget, s: &Shape, pal: &Palette) {
+    unsafe fn draw(&self, rt: &ID2D1DCRenderTarget, s: &Shape, pal: &Palette) {
         unsafe {
             match s {
                 Shape::Fill { r, radius, color, opacity } => {
